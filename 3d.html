@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>3Dつみき算数ラボ｜立体のブロック積み重ね</title>
+
+  <!-- Google Fonts: 親しみやすい丸ゴシック -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js & OrbitControls (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    /* 全体のフォントとベーススタイル */
+    body {
+      font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+      background-color: #f0f6fc;
+      color: #1e293b;
+      overscroll-behavior: none;
+    }
+
+    /* 3Dキャンバス用コンテナ */
+    #canvas-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 50% 35%, #ffffff 0%, #e6f2ff 70%, #d4e8ff 100%);
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* カスタムレンジスライダー（だんスライダー） */
+    input[type="range"].layer-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 10px;
+      border-radius: 9999px;
+      background: #cbd5e1;
+      outline: none;
+    }
+
+    input[type="range"].layer-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #3b82f6;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"].layer-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    /* トースト通知アニメーション */
+    @keyframes toastPop {
+      0% { opacity: 0; transform: translate(-50%, 12px) scale(0.95); }
+      100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+    .toast-visible {
+      animation: toastPop 0.2s ease-out forwards;
+    }
+
+    /* スクロールバーをすっきりさせる */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:h-screen lg:overflow-hidden">
+
+  <!-- ヘッダー -->
+  <header class="bg-white border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm z-20 shrink-0">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-sm">
+        <!-- キューブアイコン -->
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-extrabold text-slate-800 leading-tight tracking-tight">3Dつみき算数ラボ</h1>
+        <p class="text-[11px] sm:text-xs text-slate-500 font-medium">ドラッグで回転・クリックでつみ木をつもう！</p>
+      </div>
+    </div>
+
+    <!-- 定番問題プリセット（ヘッダー右側） -->
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <span class="text-xs font-bold text-slate-500 mr-1 hidden sm:inline">もんだい例:</span>
+      <button onclick="loadPreset('stairs')" class="px-2.5 py-1.5 text-xs font-bold rounded-xl bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 active:scale-95 transition">
+        かいだん
+      </button>
+      <button onclick="loadPreset('hidden')" class="px-2.5 py-1.5 text-xs font-bold rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 active:scale-95 transition">
+        かくれブロック
+      </button>
+      <button onclick="loadPreset('arch')" class="px-2.5 py-1.5 text-xs font-bold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 active:scale-95 transition">
+        アーチ
+      </button>
+      <button onclick="loadPreset('pyramid')" class="px-2.5 py-1.5 text-xs font-bold rounded-xl bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 active:scale-95 transition">
+        ピラミッド
+      </button>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-x-hidden">
+
+    <!-- 左・中央：3Dビューポートエリア -->
+    <section class="relative w-full lg:flex-1 h-[56vh] min-h-[360px] lg:h-full flex flex-col">
+
+      <!-- 3Dキャンバス -->
+      <div id="canvas-container" class="flex-1"></div>
+
+      <!-- 上部オーバーレイ：視点切り替え（三面図対応） -->
+      <div class="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 bg-white/90 backdrop-blur-md p-1.5 rounded-2xl shadow-md border border-slate-200/80 max-w-[96%]">
+        <button id="view-iso" onclick="setCameraView('iso')" class="view-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1 whitespace-nowrap">
+          <span>ななめ</span>
+        </button>
+        <button id="view-front" onclick="setCameraView('front')" class="view-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1 whitespace-nowrap">
+          <span>まえ</span>
+        </button>
+        <button id="view-right" onclick="setCameraView('right')" class="view-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1 whitespace-nowrap">
+          <span>みぎ</span>
+        </button>
+        <button id="view-top" onclick="setCameraView('top')" class="view-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1 whitespace-nowrap">
+          <span>うえ</span>
+        </button>
+      </div>
+
+      <!-- 投影モードバッジ（平行投影のときに分かりやすく表示） -->
+      <div id="camera-mode-badge" class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-indigo-600/90 text-white text-[11px] font-bold shadow-sm pointer-events-none">
+        テストとおなじ「平行投影（ゆがみなし）」
+      </div>
+
+      <!-- 下部オーバーレイ：操作モード（つむ / けす / もどす / ぜんぶけす） -->
+      <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 sm:gap-2 bg-white/95 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl shadow-lg border border-slate-200/90 max-w-[96%]">
+        <button id="mode-add" onclick="setEditMode('add')" class="px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+          </svg>
+          つむ
+        </button>
+        <button id="mode-remove" onclick="setEditMode('remove')" class="px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12h-15"/>
+          </svg>
+          けす
+        </button>
+
+        <div class="w-px h-6 bg-slate-200 mx-0.5"></div>
+
+        <button id="btn-undo" onclick="undo()" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none transition active:scale-95 flex items-center gap-1 whitespace-nowrap" title="1つもどす">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/>
+          </svg>
+          <span class="hidden sm:inline">もどす</span>
+        </button>
+
+        <button onclick="clearAllBlocks()" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 transition active:scale-95 flex items-center gap-1 whitespace-nowrap" title="ぜんぶけす">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/>
+          </svg>
+          <span class="hidden sm:inline">ぜんぶけす</span>
+        </button>
+      </div>
+
+      <!-- 操作ヒント（PC用左下） -->
+      <div class="hidden md:block absolute bottom-3 left-3 z-10 text-[11px] text-slate-500 bg-white/80 backdrop-blur-sm px-2.5 py-1.5 rounded-xl border border-slate-200/70 pointer-events-none">
+        右クリック / Shift+クリック でもけせます
+      </div>
+
+      <!-- トースト通知 -->
+      <div id="toast" class="hidden absolute bottom-20 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-full bg-slate-800/90 text-white text-xs sm:text-sm font-bold shadow-lg pointer-events-none whitespace-nowrap">
+      </div>
+    </section>
+
+    <!-- 右側：算数解説・コントロールパネル -->
+    <aside class="w-full lg:w-[370px] xl:w-[390px] bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col lg:h-full lg:overflow-y-auto custom-scroll p-4 gap-4 shrink-0">
+
+      <!-- 1. 個数カウント＆こたえをかくす -->
+      <div class="bg-gradient-to-br from-blue-50 to-indigo-50/70 rounded-2xl p-3.5 border border-blue-100">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></span>
+            ブロックのかず
+          </h2>
+          <!-- こたえをかくすトグル -->
+          <label class="flex items-center gap-1.5 cursor-pointer select-none bg-white px-2.5 py-1 rounded-xl border border-blue-200 shadow-sm hover:bg-blue-50/50 transition">
+            <input type="checkbox" id="toggle-hide-answer" onchange="toggleHideAnswer()" class="w-4 h-4 accent-indigo-600 rounded cursor-pointer">
+            <span class="text-xs font-bold text-indigo-700">こたえをかくす</span>
+          </label>
+        </div>
+
+        <div class="flex items-baseline justify-between bg-white rounded-xl px-4 py-2.5 border border-blue-100/80 shadow-sm mb-2.5">
+          <span class="text-xs font-bold text-slate-500">ごうけい</span>
+          <div class="flex items-baseline gap-1">
+            <span id="total-count" class="text-3xl font-extrabold text-blue-600 tracking-tight">0</span>
+            <span class="text-sm font-bold text-slate-600">こ</span>
+          </div>
+        </div>
+
+        <!-- だんごとの内訳 -->
+        <div id="layer-counts" class="grid grid-cols-2 gap-1.5 text-xs">
+          <!-- JSで自動生成 -->
+        </div>
+      </div>
+
+      <!-- 2. 解説ツール（だんごと色分け / すけすけ / だんスライダー） -->
+      <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 space-y-3">
+        <h2 class="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
+          みえかた・かいせつツール
+        </h2>
+
+        <!-- トグルボタン2種 -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-layer-color" onclick="toggleLayerColor()" class="p-2.5 rounded-xl border text-xs font-extrabold transition flex flex-col items-center gap-1 active:scale-95">
+            <span class="text-base leading-none">🎨</span>
+            <span>だんごと色分け</span>
+            <span id="status-layer-color" class="text-[10px] px-2 py-0.5 rounded-full">ON</span>
+          </button>
+
+          <button id="btn-xray" onclick="toggleXray()" class="p-2.5 rounded-xl border text-xs font-extrabold transition flex flex-col items-center gap-1 active:scale-95">
+            <span class="text-base leading-none">👀</span>
+            <span>すけすけモード</span>
+            <span id="status-xray" class="text-[10px] px-2 py-0.5 rounded-full">OFF</span>
+          </button>
+        </div>
+
+        <!-- 単色カラーパレット（だんごと色分けOFF時に表示） -->
+        <div id="single-color-picker" class="hidden bg-white p-2.5 rounded-xl border border-slate-200">
+          <div class="text-[11px] font-bold text-slate-500 mb-2">ブロックのいろをえらぶ:</div>
+          <div class="flex items-center justify-between gap-1.5" id="color-swatches">
+            <!-- JSで生成 -->
+          </div>
+        </div>
+
+        <!-- だんスライダー（輪切り機能） -->
+        <div class="bg-white p-3 rounded-xl border border-slate-200">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold text-slate-700">だんスライダー（輪切り）</span>
+            <span id="slice-label" class="text-xs font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-lg">ぜんぶ (6だん)</span>
+          </div>
+          <input type="range" id="slice-slider" min="1" max="6" value="6" oninput="updateSliceHeight(this.value)" class="layer-slider w-full">
+          <div class="flex justify-between text-[10px] font-bold text-slate-400 mt-1 px-0.5">
+            <span>1だんめ</span>
+            <span>2</span>
+            <span>3</span>
+            <span>4</span>
+            <span>5</span>
+            <span>ぜんぶ</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 上から見た「高さマップ（2D設計図）」 -->
+      <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
+        <div class="flex items-center justify-between mb-1.5">
+          <h2 class="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
+            うえから見た図（高さマップ）
+          </h2>
+          <!-- タブレットでも簡単に減らせるミニ切替 -->
+          <div class="flex items-center bg-white rounded-lg p-0.5 border border-slate-200 text-[11px] font-bold">
+            <button id="map-op-plus" onclick="setMapClickOp(1)" class="px-2 py-0.5 rounded-md transition">+1</button>
+            <button id="map-op-minus" onclick="setMapClickOp(-1)" class="px-2 py-0.5 rounded-md transition">-1</button>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-500 mb-2.5">マスをクリックで+1だん（右クリックで-1だん）</p>
+
+        <!-- 5x5 グリッド本体 -->
+        <div class="flex flex-col items-center">
+          <div class="text-[10px] font-bold text-slate-400 mb-1">うしろ</div>
+          <div class="flex items-center gap-1.5 w-full max-w-[260px]">
+            <div class="text-[10px] font-bold text-slate-400 [writing-mode:vertical-rl]">ひだり</div>
+            <div id="height-map-grid" class="grid grid-cols-5 gap-1.5 flex-1 aspect-square bg-white p-2 rounded-xl border border-slate-200 shadow-inner">
+              <!-- JSで25マスを生成 -->
+            </div>
+            <div class="text-[10px] font-bold text-indigo-500 [writing-mode:vertical-rl]">みぎ</div>
+          </div>
+          <div class="text-[11px] font-extrabold text-blue-600 mt-1 flex items-center gap-1">
+            <span>▲ まえ（正面） ▲</span>
+          </div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <script>
+    // =========================================================
+    // 定数とアプリ全体の状態管理
+    // =========================================================
+    const GRID_SIZE = 5;       // 土台のサイズ (5x5)
+    const MAX_HEIGHT = 6;      // 最大の段数 (6だんまで)
+    const HALF_GRID = (GRID_SIZE - 1) / 2; // 中心オフセット (2)
+
+    // だんごとのカラー（1だんめ〜6だんめ：明るく見分けやすい配色）
+    const LAYER_COLORS = [
+      0x38bdf8, // 1だんめ：スカイブルー
+      0x4ade80, // 2だんめ：フレッシュグリーン
+      0xfacc15, // 3だんめ：サニーイエロー
+      0xfb923c, // 4だんめ：オレンジ
+      0xf472b6, // 5だんめ：ピンク
+      0xa78bfa  // 6だんめ：ラベンダー
+    ];
+
+    const LAYER_COLOR_HEX = [
+      '#38bdf8', '#4ade80', '#facc15', '#fb923c', '#f472b6', '#a78bfa'
+    ];
+
+    // 単色モード用のカラーパレット
+    const SINGLE_PALETTE = [
+      { name: 'きいろ木', hex: '#f5cfa0', num: 0xf5cfa0 },
+      { name: 'みずいろ', hex: '#38bdf8', num: 0x38bdf8 },
+      { name: 'あか',     hex: '#f87171', num: 0xf87171 },
+      { name: 'みどり',   hex: '#4ade80', num: 0x4ade80 },
+      { name: 'きいろ',   hex: '#facc15', num: 0xfacc15 },
+      { name: 'しろ',     hex: '#f8fafc', num: 0xf8fafc }
+    ];
+
+    // アプリケーション状態
+    const state = {
+      blocks: new Map(),         // key: "x,y,z" -> { x, y, z, group, mesh, edges }
+      history: [],               // Undo用の履歴配列（座標文字列の配列）
+      editMode: 'add',           // 'add'（つむ） | 'remove'（けす）
+      viewMode: 'iso',           // 'iso' | 'front' | 'right' | 'top'
+      layerColorMode: true,      // だんごと色分け
+      singleColor: 0xf5cfa0,     // 単色モード時の色（積み木風ベージュ）
+      xrayMode: false,           // すけすけ（半透明）モード
+      sliceHeight: MAX_HEIGHT,   // だんスライダーの表示上限 (1〜6)
+      hideAnswer: false,         // こたえをかくすモード
+      mapClickOp: 1              // 2Dマップのタップ操作 (+1 or -1)
+    };
+
+    // Three.js 関連オブジェクト
+    let scene, renderer, controls;
+    let perspCamera, orthoCamera, activeCamera;
+    let basePlane, ghostMesh, highlightMesh;
+    let raycaster, pointer;
+    let cubeGeo, edgesGeo;
+
+    // クリックとドラッグを区別するためのポインター追跡
+    let pointerDownPos = { x: 0, y: 0 };
+    let isPointerDown = false;
+    let toastTimer = null;
+
+    // =========================================================
+    // 1. Three.js シーン初期化
+    // =========================================================
+    function initThree() {
+      const container = document.getElementById('canvas-container');
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      scene = new THREE.Scene();
+
+      // 透視投影カメラ（ななめ立体用）
+      perspCamera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+      perspCamera.position.set(6.5, 6.2, 7.2);
+
+      // 平行投影カメラ（まえ・みぎ・うえの三面図用：テストと同じ歪みのない投影）
+      const aspect = width / height;
+      const frustumSize = 8.2;
+      orthoCamera = new THREE.OrthographicCamera(
+        (-frustumSize * aspect) / 2,
+        (frustumSize * aspect) / 2,
+        frustumSize / 2,
+        -frustumSize / 2,
+        0.1,
+        100
+      );
+      orthoCamera.position.set(0, 2.5, 14);
+
+      activeCamera = perspCamera;
+
+      // レンダラー設定
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(width, height);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // OrbitControls（360度回転＆ズーム）
+      controls = new THREE.OrbitControls(activeCamera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.target.set(0, 1.2, 0);
+      controls.minDistance = 4;
+      controls.maxDistance = 22;
+      controls.maxPolarAngle = Math.PI / 2 - 0.03; // 床下に潜りすぎない
+      controls.update();
+
+      // ライト設定（上面・正面・側面で自然な明暗差をつけて立体感を強調）
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.72);
+      hemiLight.position.set(0, 15, 0);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.65);
+      dirLight.position.set(7, 13, 9);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 1;
+      dirLight.shadow.camera.far = 30;
+      const d = 6;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      dirLight.shadow.bias = -0.001;
+      scene.add(dirLight);
+
+      const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.25);
+      fillLight.position.set(-8, 5, -6);
+      scene.add(fillLight);
+
+      // 共通ジオメトリ
+      cubeGeo = new THREE.BoxGeometry(1, 1, 1);
+      edgesGeo = new THREE.EdgesGeometry(cubeGeo);
+
+      // 土台（5×5グリッドとプレート、方向ラベル）を作成
+      buildBaseGrid();
+
+      // ホバー用のゴーストブロック（つむモード用）
+      const ghostMat = new THREE.MeshBasicMaterial({
+        color: 0x3b82f6,
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false
+      });
+      ghostMesh = new THREE.Mesh(cubeGeo, ghostMat);
+      const ghostEdges = new THREE.LineSegments(
+        edgesGeo,
+        new THREE.LineBasicMaterial({ color: 0x1d4ed8 })
+      );
+      ghostMesh.add(ghostEdges);
+      ghostMesh.visible = false;
+      scene.add(ghostMesh);
+
+      // 削除モード時のハイライト枠
+      const hlGeo = new THREE.BoxGeometry(1.04, 1.04, 1.04);
+      const hlMat = new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false
+      });
+      highlightMesh = new THREE.Mesh(hlGeo, hlMat);
+      highlightMesh.add(new THREE.LineSegments(
+        new THREE.EdgesGeometry(hlGeo),
+        new THREE.LineBasicMaterial({ color: 0xb91c1c })
+      ));
+      highlightMesh.visible = false;
+      scene.add(highlightMesh);
+
+      // レイキャスター
+      raycaster = new THREE.Raycaster();
+      pointer = new THREE.Vector2();
+
+      // イベント登録
+      const dom = renderer.domElement;
+      dom.addEventListener('pointerdown', onPointerDown);
+      dom.addEventListener('pointermove', onPointerMove);
+      dom.addEventListener('pointerup', onPointerUp);
+      dom.addEventListener('pointerleave', () => {
+        ghostMesh.visible = false;
+        highlightMesh.visible = false;
+      });
+      dom.addEventListener('contextmenu', (e) => e.preventDefault());
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    /**
+     * 5×5の土台プレート、グリッド線、「まえ」「みぎ」の床ラベルを構築
+     */
+    function buildBaseGrid() {
+      // 少し厚みのある木目/白ボード風の土台
+      const boardGeo = new THREE.BoxGeometry(GRID_SIZE + 0.3, 0.16, GRID_SIZE + 0.3);
+      const boardMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.85,
+        metalness: 0.02
+      });
+      const board = new THREE.Mesh(boardGeo, boardMat);
+      board.position.set(0, -0.085, 0);
+      board.receiveShadow = true;
+      scene.add(board);
+
+      // 土台の輪郭線
+      const boardEdges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(boardGeo),
+        new THREE.LineBasicMaterial({ color: 0x94a3b8 })
+      );
+      board.add(boardEdges);
+
+      // 5×5グリッド線
+      const gridHelper = new THREE.GridHelper(GRID_SIZE, GRID_SIZE, 0x64748b, 0x94a3b8);
+      gridHelper.position.set(0, 0.002, 0);
+      scene.add(gridHelper);
+
+      // レイキャスト判定用の透明な床プレーン（5×5ぴったり）
+      const planeGeo = new THREE.PlaneGeometry(GRID_SIZE, GRID_SIZE);
+      planeGeo.rotateX(-Math.PI / 2);
+      const planeMat = new THREE.MeshBasicMaterial({ visible: false });
+      basePlane = new THREE.Mesh(planeGeo, planeMat);
+      basePlane.position.set(0, 0, 0);
+      scene.add(basePlane);
+
+      // 床に「まえ」「みぎ」の文字ラベルを配置（3D空間で方向が迷子にならない工夫）
+      addFloorLabel('▲ まえ', 0, GRID_SIZE / 2 + 0.55, '#2563eb', 0);
+      addFloorLabel('みぎ ▶', GRID_SIZE / 2 + 0.62, 0, '#4f46e5', Math.PI / 2);
+    }
+
+    /**
+     * キャンバスからテキストテクスチャを生成して床に配置
+     */
+    function addFloorLabel(text, x, z, color, rotZ) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = color;
+      ctx.font = 'bold 46px "M PLUS Rounded 1c", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+      const geo = new THREE.PlaneGeometry(1.7, 0.64);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.rotation.z = rotZ;
+      mesh.position.set(x, 0.005, z);
+      scene.add(mesh);
+    }
+
+    // =========================================================
+    // 2. ブロックの追加・削除・見た目更新ロジック
+    // =========================================================
+    function keyOf(x, y, z) {
+      return `${x},${y},${z}`;
+    }
+
+    function gridToWorld(x, y, z) {
+      return new THREE.Vector3(x - HALF_GRID, y + 0.5, z - HALF_GRID);
+    }
+
+    function isValidCoord(x, y, z) {
+      return x >= 0 && x < GRID_SIZE && z >= 0 && z < GRID_SIZE && y >= 0 && y < MAX_HEIGHT;
+    }
+
+    /**
+     * 現在のブロック配置をUndo履歴に保存
+     */
+    function pushHistory() {
+      const snapshot = Array.from(state.blocks.keys());
+      state.history.push(snapshot);
+      if (state.history.length > 50) {
+        state.history.shift();
+      }
+      updateUndoButton();
+    }
+
+    /**
+     * 指定座標にキューブを1つ追加
+     */
+    function addBlock(x, y, z, recordHistory = true) {
+      if (!isValidCoord(x, y, z)) {
+        if (y >= MAX_HEIGHT) {
+          showToast(`たかさは ${MAX_HEIGHT}だん までつめます！`);
+        }
+        return false;
+      }
+      const key = keyOf(x, y, z);
+      if (state.blocks.has(key)) return false;
+
+      if (recordHistory) pushHistory();
+
+      const group = new THREE.Group();
+      const pos = gridToWorld(x, y, z);
+      group.position.copy(pos);
+
+      const colorHex = state.layerColorMode
+        ? LAYER_COLORS[y % LAYER_COLORS.length]
+        : state.singleColor;
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.45,
+        metalness: 0.05,
+        transparent: state.xrayMode,
+        opacity: state.xrayMode ? 0.35 : 1.0,
+        depthWrite: !state.xrayMode
+      });
+
+      const mesh = new THREE.Mesh(cubeGeo, mat);
+      mesh.castShadow = !state.xrayMode;
+      mesh.receiveShadow = true;
+      mesh.userData = { gridX: x, gridY: y, gridZ: z, isBlock: true };
+
+      // くっきりした輪郭線（ブロックの境目がひと目で分かる）
+      const edgeMat = new THREE.LineBasicMaterial({
+        color: 0x1e293b,
+        transparent: state.xrayMode,
+        opacity: state.xrayMode ? 0.65 : 1.0
+      });
+      const edges = new THREE.LineSegments(edgesGeo, edgeMat);
+
+      group.add(mesh);
+      group.add(edges);
+
+      // だんスライダーの表示判定
+      group.visible = y < state.sliceHeight;
+
+      scene.add(group);
+      state.blocks.set(key, { x, y, z, group, mesh, edges });
+
+      // もしスライダー上限より上に追加した場合はスライダーを自動で合わせる
+      if (y >= state.sliceHeight) {
+        updateSliceHeight(y + 1);
+      } else {
+        updateAllUI();
+      }
+      return true;
+    }
+
+    /**
+     * 指定座標のキューブを削除
+     */
+    function removeBlock(x, y, z, recordHistory = true) {
+      const key = keyOf(x, y, z);
+      const item = state.blocks.get(key);
+      if (!item) return false;
+
+      if (recordHistory) pushHistory();
+
+      scene.remove(item.group);
+      item.mesh.material.dispose();
+      item.edges.material.dispose();
+      state.blocks.delete(key);
+
+      updateAllUI();
+      return true;
+    }
+
+    /**
+     * 全ブロックの見た目（色分け・すけすけ・スライダー）を一括更新
+     */
+    function refreshBlockMaterials() {
+      state.blocks.forEach((item) => {
+        const colorHex = state.layerColorMode
+          ? LAYER_COLORS[item.y % LAYER_COLORS.length]
+          : state.singleColor;
+
+        const mat = item.mesh.material;
+        mat.color.setHex(colorHex);
+        mat.transparent = state.xrayMode;
+        mat.opacity = state.xrayMode ? 0.35 : 1.0;
+        mat.depthWrite = !state.xrayMode;
+        mat.needsUpdate = true;
+
+        item.mesh.castShadow = !state.xrayMode;
+
+        const eMat = item.edges.material;
+        eMat.transparent = state.xrayMode;
+        eMat.opacity = state.xrayMode ? 0.65 : 1.0;
+        eMat.needsUpdate = true;
+
+        item.group.visible = item.y < state.sliceHeight;
+      });
+    }
+
+    /**
+     * Undo（1つもどす）
+     */
+    function undo() {
+      if (state.history.length === 0) return;
+      const prevKeys = state.history.pop();
+      restoreFromKeys(prevKeys);
+      updateUndoButton();
+      showToast('1つまえにもどしました');
+    }
+
+    /**
+     * ぜんぶけす
+     */
+    function clearAllBlocks() {
+      if (state.blocks.size === 0) return;
+      pushHistory();
+      restoreFromKeys([]);
+      showToast('ぜんぶけしました（「もどす」で戻せます）');
+    }
+
+    /**
+     * 座標キー配列からブロック状態を復元
+     */
+    function restoreFromKeys(keys) {
+      // 既存を削除
+      state.blocks.forEach((item) => {
+        scene.remove(item.group);
+        item.mesh.material.dispose();
+        item.edges.material.dispose();
+      });
+      state.blocks.clear();
+
+      // 再生成
+      keys.forEach((k) => {
+        const [x, y, z] = k.split(',').map(Number);
+        addBlock(x, y, z, false);
+      });
+      refreshBlockMaterials();
+      updateAllUI();
+    }
+
+    // =========================================================
+    // 3. マウス・タッチ操作（レイキャストとゴースト表示）
+    // =========================================================
+    function updatePointerFromEvent(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    /**
+     * 現在表示されているブロックMeshの配列を取得
+     */
+    function getVisibleBlockMeshes() {
+      const meshes = [];
+      state.blocks.forEach((item) => {
+        if (item.group.visible) meshes.push(item.mesh);
+      });
+      return meshes;
+    }
+
+    /**
+     * レイキャストを行い、ホバー・クリック対象を計算
+     */
+    function getRaycastTarget() {
+      raycaster.setFromCamera(pointer, activeCamera);
+      const targets = [...getVisibleBlockMeshes(), basePlane];
+      const intersects = raycaster.intersectObjects(targets, false);
+
+      if (intersects.length === 0) return null;
+      return intersects[0];
+    }
+
+    function onPointerDown(event) {
+      isPointerDown = true;
+      pointerDownPos = { x: event.clientX, y: event.clientY };
+    }
+
+    function onPointerMove(event) {
+      updatePointerFromEvent(event);
+
+      // ドラッグ中（カメラ回転中）はゴーストを隠す
+      if (isPointerDown) {
+        const dist = Math.hypot(event.clientX - pointerDownPos.x, event.clientY - pointerDownPos.y);
+        if (dist > 6) {
+          ghostMesh.visible = false;
+          highlightMesh.visible = false;
+          return;
+        }
+      }
+
+      const hit = getRaycastTarget();
+      if (!hit) {
+        ghostMesh.visible = false;
+        highlightMesh.visible = false;
+        return;
+      }
+
+      const isDeletePreview = state.editMode === 'remove' || event.shiftKey;
+
+      if (isDeletePreview) {
+        ghostMesh.visible = false;
+        if (hit.object.userData && hit.object.userData.isBlock) {
+          const { gridX, gridY, gridZ } = hit.object.userData;
+          highlightMesh.position.copy(gridToWorld(gridX, gridY, gridZ));
+          highlightMesh.visible = true;
+        } else {
+          highlightMesh.visible = false;
+        }
+      } else {
+        highlightMesh.visible = false;
+        const nextCoord = computeAddCoordinate(hit);
+        if (nextCoord && isValidCoord(nextCoord.x, nextCoord.y, nextCoord.z) && !state.blocks.has(keyOf(nextCoord.x, nextCoord.y, nextCoord.z))) {
+          ghostMesh.position.copy(gridToWorld(nextCoord.x, nextCoord.y, nextCoord.z));
+          ghostMesh.visible = true;
+        } else {
+          ghostMesh.visible = false;
+        }
+      }
+    }
+
+    function onPointerUp(event) {
+      if (!isPointerDown) return;
+      isPointerDown = false;
+
+      // ドラッグ操作（6px以上移動）ならクリックとみなさない
+      const dist = Math.hypot(event.clientX - pointerDownPos.x, event.clientY - pointerDownPos.y);
+      if (dist > 6) return;
+
+      updatePointerFromEvent(event);
+      const hit = getRaycastTarget();
+      if (!hit) return;
+
+      // 右クリック(button === 2) または Shift+クリック または 「けす」モード
+      const shouldDelete = event.button === 2 || event.shiftKey || state.editMode === 'remove';
+
+      if (shouldDelete) {
+        if (hit.object.userData && hit.object.userData.isBlock) {
+          const { gridX, gridY, gridZ } = hit.object.userData;
+          removeBlock(gridX, gridY, gridZ, true);
+          highlightMesh.visible = false;
+        }
+      } else if (event.button === 0) {
+        const nextCoord = computeAddCoordinate(hit);
+        if (nextCoord) {
+          addBlock(nextCoord.x, nextCoord.y, nextCoord.z, true);
+          // 続けて積みやすいようにホバーを更新
+          onPointerMove(event);
+        }
+      }
+    }
+
+    /**
+     * ヒット結果から次にキューブを置くグリッド座標を計算
+     */
+    function computeAddCoordinate(hit) {
+      if (hit.object === basePlane) {
+        const gx = Math.floor(hit.point.x + GRID_SIZE / 2);
+        const gz = Math.floor(hit.point.z + GRID_SIZE / 2);
+        if (gx >= 0 && gx < GRID_SIZE && gz >= 0 && gz < GRID_SIZE) {
+          return { x: gx, y: 0, z: gz };
+        }
+        return null;
+      } else if (hit.object.userData && hit.object.userData.isBlock) {
+        const { gridX, gridY, gridZ } = hit.object.userData;
+        const n = hit.face.normal;
+        return {
+          x: gridX + Math.round(n.x),
+          y: gridY + Math.round(n.y),
+          z: gridZ + Math.round(n.z)
+        };
+      }
+      return null;
+    }
+
+    // =========================================================
+    // 4. 視点切り替え（三面図：平行投影カメラ対応）
+    // =========================================================
+    function setCameraView(mode) {
+      state.viewMode = mode;
+      const badge = document.getElementById('camera-mode-badge');
+
+      if (mode === 'iso') {
+        activeCamera = perspCamera;
+        perspCamera.position.set(6.5, 6.2, 7.2);
+        perspCamera.up.set(0, 1, 0);
+        controls.object = perspCamera;
+        controls.target.set(0, 1.2, 0);
+        controls.enableRotate = true;
+        badge.classList.add('hidden');
+      } else {
+        // まえ・みぎ・うえは平行投影（ゆがみなし）に切り替え
+        activeCamera = orthoCamera;
+        orthoCamera.zoom = 1.0;
+        orthoCamera.up.set(0, 1, 0);
+
+        if (mode === 'front') {
+          orthoCamera.position.set(0, 2.0, 14);
+          controls.target.set(0, 2.0, 0);
+        } else if (mode === 'right') {
+          orthoCamera.position.set(14, 2.0, 0);
+          controls.target.set(0, 2.0, 0);
+        } else if (mode === 'top') {
+          // 真上から（わずかにZをずらしてOrbitControlsのジンバルロックを防止）
+          orthoCamera.position.set(0, 15, 0.001);
+          controls.target.set(0, 0, 0);
+        }
+
+        orthoCamera.updateProjectionMatrix();
+        controls.object = orthoCamera;
+        controls.enableRotate = true;
+        badge.classList.remove('hidden');
+      }
+
+      controls.update();
+      updateViewButtons();
+    }
+
+    function updateViewButtons() {
+      const views = ['iso', 'front', 'right', 'top'];
+      views.forEach((v) => {
+        const btn = document.getElementById(`view-${v}`);
+        if (v === state.viewMode) {
+          btn.className = 'view-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-1 whitespace-nowrap bg-blue-600 text-white shadow-sm';
+        } else {
+          btn.className = 'view-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1 whitespace-nowrap text-slate-600 hover:bg-slate-100';
+        }
+      });
+    }
+
+    // =========================================================
+    // 5. サイドパネル・解説ツール制御
+    // =========================================================
+    function setEditMode(mode) {
+      state.editMode = mode;
+      const btnAdd = document.getElementById('mode-add');
+      const btnRem = document.getElementById('mode-remove');
+
+      if (mode === 'add') {
+        btnAdd.className = 'px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap bg-blue-600 text-white shadow-md';
+        btnRem.className = 'px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap text-slate-600 bg-slate-100 hover:bg-slate-200';
+      } else {
+        btnAdd.className = 'px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap text-slate-600 bg-slate-100 hover:bg-slate-200';
+        btnRem.className = 'px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap bg-rose-500 text-white shadow-md';
+      }
+      ghostMesh.visible = false;
+      highlightMesh.visible = false;
+    }
+
+    function toggleLayerColor() {
+      state.layerColorMode = !state.layerColorMode;
+      refreshBlockMaterials();
+      updateToolButtons();
+    }
+
+    function selectSingleColor(colorNum) {
+      state.singleColor = colorNum;
+      refreshBlockMaterials();
+      renderColorSwatches();
+    }
+
+    function toggleXray() {
+      state.xrayMode = !state.xrayMode;
+      refreshBlockMaterials();
+      updateToolButtons();
+    }
+
+    function updateSliceHeight(val) {
+      state.sliceHeight = Number(val);
+      const slider = document.getElementById('slice-slider');
+      slider.value = state.sliceHeight;
+
+      const label = document.getElementById('slice-label');
+      if (state.sliceHeight >= MAX_HEIGHT) {
+        label.textContent = `ぜんぶ (${MAX_HEIGHT}だん)`;
+      } else {
+        label.textContent = `${state.sliceHeight}だんめ まで`;
+      }
+      refreshBlockMaterials();
+    }
+
+    function toggleHideAnswer() {
+      state.hideAnswer = document.getElementById('toggle-hide-answer').checked;
+      updateAllUI();
+    }
+
+    function setMapClickOp(op) {
+      state.mapClickOp = op;
+      const btnPlus = document.getElementById('map-op-plus');
+      const btnMinus = document.getElementById('map-op-minus');
+      if (op === 1) {
+        btnPlus.className = 'px-2 py-0.5 rounded-md transition bg-blue-600 text-white';
+        btnMinus.className = 'px-2 py-0.5 rounded-md transition text-slate-500 hover:bg-slate-100';
+      } else {
+        btnPlus.className = 'px-2 py-0.5 rounded-md transition text-slate-500 hover:bg-slate-100';
+        btnMinus.className = 'px-2 py-0.5 rounded-md transition bg-rose-500 text-white';
+      }
+    }
+
+    function updateToolButtons() {
+      // だんごと色分けボタン
+      const btnLC = document.getElementById('btn-layer-color');
+      const stLC = document.getElementById('status-layer-color');
+      const picker = document.getElementById('single-color-picker');
+
+      if (state.layerColorMode) {
+        btnLC.className = 'p-2.5 rounded-xl border text-xs font-extrabold transition flex flex-col items-center gap-1 active:scale-95 bg-blue-50 border-blue-300 text-blue-800 shadow-sm';
+        stLC.textContent = 'ON';
+        stLC.className = 'text-[10px] px-2 py-0.5 rounded-full bg-blue-600 text-white';
+        picker.classList.add('hidden');
+      } else {
+        btnLC.className = 'p-2.5 rounded-xl border text-xs font-extrabold transition flex flex-col items-center gap-1 active:scale-95 bg-white border-slate-200 text-slate-600 hover:bg-slate-100';
+        stLC.textContent = '単色';
+        stLC.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-600';
+        picker.classList.remove('hidden');
+      }
+
+      // すけすけモードボタン
+      const btnXray = document.getElementById('btn-xray');
+      const stXray = document.getElementById('status-xray');
+      if (state.xrayMode) {
+        btnXray.className = 'p-2.5 rounded-xl border text-xs font-extrabold transition flex flex-col items-center gap-1 active:scale-95 bg-indigo-50 border-indigo-300 text-indigo-800 shadow-sm';
+        stXray.textContent = 'ON';
+        stXray.className = 'text-[10px] px-2 py-0.5 rounded-full bg-indigo-600 text-white';
+      } else {
+        btnXray.className = 'p-2.5 rounded-xl border text-xs font-extrabold transition flex flex-col items-center gap-1 active:scale-95 bg-white border-slate-200 text-slate-600 hover:bg-slate-100';
+        stXray.textContent = 'OFF';
+        stXray.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-600';
+      }
+    }
+
+    function renderColorSwatches() {
+      const container = document.getElementById('color-swatches');
+      container.innerHTML = '';
+      SINGLE_PALETTE.forEach((c) => {
+        const btn = document.createElement('button');
+        const isSelected = state.singleColor === c.num;
+        btn.className = `w-8 h-8 rounded-full border-2 transition active:scale-90 ${
+          isSelected ? 'border-slate-800 scale-110 ring-2 ring-blue-300' : 'border-slate-300 hover:scale-105'
+        }`;
+        btn.style.backgroundColor = c.hex;
+        btn.title = c.name;
+        btn.onclick = () => selectSingleColor(c.num);
+        container.appendChild(btn);
+      });
+    }
+
+    // =========================================================
+    // 6. 高さマップ（2D設計図）＆個数カウントの更新
+    // =========================================================
+    function initHeightMapUI() {
+      const grid = document.getElementById('height-map-grid');
+      grid.innerHTML = '';
+
+      // z=0（うしろ）から z=4（まえ）、x=0（ひだり）から x=4（みぎ）の順で生成
+      for (let z = 0; z < GRID_SIZE; z++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const cell = document.createElement('button');
+          cell.id = `map-cell-${x}-${z}`;
+          cell.className = 'w-full h-full rounded-lg border text-sm font-extrabold flex items-center justify-center transition active:scale-90 select-none relative';
+
+          // 左クリック：通常は+1（または選択中の +/- 操作）
+          cell.addEventListener('click', (e) => {
+            const delta = e.shiftKey ? -1 : state.mapClickOp;
+            modifyColumnHeight(x, z, delta);
+          });
+
+          // 右クリック：常に-1
+          cell.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            modifyColumnHeight(x, z, -1);
+          });
+
+          grid.appendChild(cell);
+        }
+      }
+    }
+
+    /**
+     * 2D高さマップから指定列 (x, z) のブロックを+1または-1する
+     */
+    function modifyColumnHeight(x, z, delta) {
+      // その列にある現在のブロックのy座標一覧を取得
+      const ys = [];
+      for (let y = 0; y < MAX_HEIGHT; y++) {
+        if (state.blocks.has(keyOf(x, y, z))) ys.push(y);
+      }
+
+      if (delta > 0) {
+        // 一番上のブロックのさらに上に積む（空なら0だんめ）
+        const nextY = ys.length > 0 ? Math.max(...ys) + 1 : 0;
+        if (nextY < MAX_HEIGHT) {
+          addBlock(x, nextY, z, true);
+        } else {
+          showToast(`このマスは ${MAX_HEIGHT}だん までです！`);
+        }
+      } else {
+        // 一番上のブロックを1つ消す
+        if (ys.length > 0) {
+          const topY = Math.max(...ys);
+          removeBlock(x, topY, z, true);
+        }
+      }
+    }
+
+    /**
+     * カウント表示と2D高さマップを最新状態に同期
+     */
+    function updateAllUI() {
+      const total = state.blocks.size;
+      const layerCounts = new Array(MAX_HEIGHT).fill(0);
+      const colCounts = Array.from({ length: GRID_SIZE }, () => new Array(GRID_SIZE).fill(0));
+      const colHasGap = Array.from({ length: GRID_SIZE }, () => new Array(GRID_SIZE).fill(false));
+
+      state.blocks.forEach((b) => {
+        layerCounts[b.y]++;
+        colCounts[b.z][b.x]++;
+      });
+
+      // アーチのように下にすき間がある列を検出
+      for (let z = 0; z < GRID_SIZE; z++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          let maxY = -1;
+          for (let y = 0; y < MAX_HEIGHT; y++) {
+            if (state.blocks.has(keyOf(x, y, z))) maxY = y;
+          }
+          if (maxY >= 0 && colCounts[z][x] < maxY + 1) {
+            colHasGap[z][x] = true;
+          }
+        }
+      }
+
+      // 1. 合計数表示
+      const totalEl = document.getElementById('total-count');
+      totalEl.textContent = state.hideAnswer ? '？' : total;
+
+      // 2. だんごとの内訳表示
+      const layerContainer = document.getElementById('layer-counts');
+      layerContainer.innerHTML = '';
+
+      // ブロックがある最大の段数（最低でも3だん分は表示して見やすく）
+      let highestUsed = 0;
+      for (let y = 0; y < MAX_HEIGHT; y++) {
+        if (layerCounts[y] > 0) highestUsed = y + 1;
+      }
+      const displayRows = Math.max(3, highestUsed);
+
+      for (let y = 0; y < displayRows; y++) {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between bg-white/85 px-2.5 py-1.5 rounded-lg border border-blue-100/80';
+
+        const dotColor = LAYER_COLOR_HEX[y % LAYER_COLOR_HEX.length];
+        const countText = state.hideAnswer ? '？' : `${layerCounts[y]}こ`;
+
+        row.innerHTML = `
+          <span class="flex items-center gap-1.5 font-bold text-slate-600">
+            <span class="w-2.5 h-2.5 rounded-sm border border-slate-400/50 inline-block" style="background-color: ${dotColor}"></span>
+            ${y + 1}だんめ
+          </span>
+          <span class="font-extrabold ${layerCounts[y] > 0 ? 'text-slate-800' : 'text-slate-400'}">${countText}</span>
+        `;
+        layerContainer.appendChild(row);
+      }
+
+      // 3. 2D高さマップの各マスを更新
+      for (let z = 0; z < GRID_SIZE; z++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const cell = document.getElementById(`map-cell-${x}-${z}`);
+          const count = colCounts[z][x];
+
+          if (state.hideAnswer) {
+            cell.textContent = '？';
+            cell.className = 'w-full h-full rounded-lg border text-sm font-extrabold flex items-center justify-center transition active:scale-90 select-none relative bg-indigo-50/70 border-indigo-200 text-indigo-500 hover:bg-indigo-100';
+          } else {
+            cell.textContent = count > 0 ? count : '';
+            if (count === 0) {
+              cell.className = 'w-full h-full rounded-lg border text-sm font-extrabold flex items-center justify-center transition active:scale-90 select-none relative bg-slate-50 border-slate-200 text-slate-300 hover:bg-blue-50 hover:border-blue-300';
+            } else {
+              // 段数に応じた濃さのブルー系でヒートマップ風に色分け
+              const bgClasses = [
+                '',
+                'bg-sky-100 border-sky-300 text-sky-800',
+                'bg-emerald-100 border-emerald-300 text-emerald-800',
+                'bg-amber-100 border-amber-300 text-amber-800',
+                'bg-orange-200 border-orange-400 text-orange-900',
+                'bg-pink-200 border-pink-400 text-pink-900',
+                'bg-purple-200 border-purple-400 text-purple-900'
+              ];
+              cell.className = `w-full h-full rounded-lg border text-sm font-extrabold flex items-center justify-center transition active:scale-90 select-none relative hover:brightness-95 ${bgClasses[Math.min(count, 6)]}`;
+
+              // 下にすき間（アーチ等）がある場合は右上に小さな印をつける
+              if (colHasGap[z][x]) {
+                const dot = document.createElement('span');
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500 absolute top-1 right-1';
+                dot.title = '下にすき間があります';
+                cell.appendChild(dot);
+              }
+            }
+          }
+        }
+      }
+
+      updateUndoButton();
+    }
+
+    function updateUndoButton() {
+      const btn = document.getElementById('btn-undo');
+      btn.disabled = state.history.length === 0;
+    }
+
+    // =========================================================
+    // 7. 定番問題のプリセットデータ
+    // =========================================================
+    function loadPreset(name) {
+      if (state.blocks.size > 0) {
+        pushHistory();
+      }
+
+      const coords = [];
+      let toastMsg = '';
+
+      if (name === 'stairs') {
+        // かいだん（左から右へ 1, 2, 3, 4だん、奥行き2列 = 20こ）
+        for (let z = 1; z <= 2; z++) {
+          for (let step = 0; step < 4; step++) {
+            const x = step;
+            for (let y = 0; y <= step; y++) {
+              coords.push(keyOf(x, y, z));
+            }
+          }
+        }
+        toastMsg = '「かいだん」をよみこみました！';
+      } else if (name === 'hidden') {
+        // かくれブロック（手前の高いブロックのうしろに隠れたブロックがある定番問題）
+        // 高さマップ（3x3エリア x:1..3, z:1..3）
+        const heights = [
+          // z=1 (うしろ): 奥の角が3だん、その隣が2だん、隠れる1だん
+          [1, 1, 3], [2, 1, 2], [3, 1, 1],
+          // z=2 (まんなか)
+          [1, 2, 2], [2, 2, 2], [3, 2, 1],
+          // z=3 (まえ)
+          [1, 3, 1], [2, 3, 1], [3, 3, 1]
+        ];
+        heights.forEach(([x, z, h]) => {
+          for (let y = 0; y < h; y++) coords.push(keyOf(x, y, z));
+        });
+        toastMsg = '「かくれブロック」をよみこみました！すけすけモードで見てみよう';
+      } else if (name === 'arch') {
+        // アーチ（トンネル状に下が空いている立体）
+        // 左の柱 (x=1, z=1..2, y=0..2)
+        for (let z = 1; z <= 2; z++) {
+          for (let y = 0; y < 3; y++) coords.push(keyOf(1, y, z));
+          // 右の柱 (x=3, z=1..2, y=0..2)
+          for (let y = 0; y < 3; y++) coords.push(keyOf(3, y, z));
+          // 上の橋 (x=2, z=1..2, y=2)
+          coords.push(keyOf(2, 2, z));
+        }
+        toastMsg = '「アーチ」をよみこみました！下のすき間を見てみよう';
+      } else if (name === 'pyramid') {
+        // ピラミッド（1だんめ5×5、2だんめ3×3、3だんめ1×1 = 35こ）
+        for (let x = 0; x < 5; x++) {
+          for (let z = 0; z < 5; z++) {
+            coords.push(keyOf(x, 0, z));
+          }
+        }
+        for (let x = 1; x <= 3; x++) {
+          for (let z = 1; z <= 3; z++) {
+            coords.push(keyOf(x, 1, z));
+          }
+        }
+        coords.push(keyOf(2, 2, 2));
+        toastMsg = '「ピラミッド」をよみこみました！だんスライダーで輪切りにしよう';
+      }
+
+      // スライダーを全表示にリセットして読み込み
+      state.sliceHeight = MAX_HEIGHT;
+      document.getElementById('slice-slider').value = MAX_HEIGHT;
+      document.getElementById('slice-label').textContent = `ぜんぶ (${MAX_HEIGHT}だん)`;
+
+      restoreFromKeys(coords);
+      setCameraView('iso');
+      showToast(toastMsg);
+    }
+
+    // =========================================================
+    // 8. ユーティリティ（トースト表示・リサイズ・アニメーション）
+    // =========================================================
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden', 'toast-visible');
+      void el.offsetWidth; // reflow
+      el.classList.add('toast-visible');
+
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('hidden');
+      }, 2600);
+    }
+
+    function onWindowResize() {
+      const container = document.getElementById('canvas-container');
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      if (width === 0 || height === 0) return;
+
+      const aspect = width / height;
+
+      // 透視投影カメラの更新
+      perspCamera.aspect = aspect;
+      perspCamera.updateProjectionMatrix();
+
+      // 平行投影カメラの更新
+      const frustumSize = 8.2;
+      orthoCamera.left = (-frustumSize * aspect) / 2;
+      orthoCamera.right = (frustumSize * aspect) / 2;
+      orthoCamera.top = frustumSize / 2;
+      orthoCamera.bottom = -frustumSize / 2;
+      orthoCamera.updateProjectionMatrix();
+
+      renderer.setSize(width, height);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, activeCamera);
+    }
+
+    // =========================================================
+    // 初期化実行（window.onload）
+    // =========================================================
+    window.onload = function () {
+      try {
+        initThree();
+        initHeightMapUI();
+        renderColorSwatches();
+        setEditMode('add');
+        setMapClickOp(1);
+        updateToolButtons();
+        updateViewButtons();
+
+        // 初期状態として定番の「かくれブロック」を読み込んでおく
+        loadPreset('hidden');
+        // 初期読み込みはUndo履歴を空にしておく
+        state.history = [];
+        updateUndoButton();
+
+        animate();
+      } catch (err) {
+        console.error('初期化エラー:', err);
+        showToast('3D表示の読み込みに失敗しました。ページを再読み込みしてください。');
+      }
+    };
+  </script>
+</body>
+</html>
